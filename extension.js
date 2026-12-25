@@ -128,7 +128,9 @@ export default class PipOnTop extends Extension
       /* Telegram support */
       || window.title == 'TelegramDesktop'
       /* Yandex.Browser support YouTube */
-      || window.title.endsWith(' - YouTube'));
+      || window.title.endsWith(' - YouTube')
+      /* Chromium-based browsers (Yandex, Chrome, Chromium, Brave, Edge, ...) */
+      || this._isChromiumPip(window));
 
     if (isPipWin || window._isPipAble) {
       let un = (isPipWin) ? '' : 'un';
@@ -140,5 +142,31 @@ export default class PipOnTop extends Extension
       un = (isPipWin && this.settings.get_boolean('stick')) ? '' : 'un';
       window[`${un}stick`]();
     }
+  }
+
+  /* Chromium-based browsers (Yandex, Chrome, Chromium, Brave, Edge, ...) create
+   * the Picture-in-Picture window as a regular toplevel with an empty
+   * app_id / WM_CLASS (mutter sets wm_class to "") and a title equal to the page
+   * title, so it cannot be recognized by title. Detect it as a class-less
+   * window whose process also owns a regular browser window (non-empty
+   * wm_class). Works both on Wayland and X11/XWayland. */
+  _isChromiumPip(window)
+  {
+    if (window.get_wm_class())
+      return false;
+
+    const pid = window.get_pid();
+    if (!pid || pid <= 0)
+      return false;
+
+    if (window.get_transient_for())
+      return false;
+
+    const windows = global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null);
+    return windows.some(other =>
+      other !== window
+      && other.get_pid() === pid
+      && other.get_wm_class()
+      && !other.get_transient_for());
   }
 }
